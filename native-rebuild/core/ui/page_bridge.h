@@ -56,6 +56,8 @@ enum class PageCommand {
     WeatherLocationSettings,
     WeatherCityAuto, WeatherCityBeijing, WeatherCityShanghai, WeatherCityGuangzhou,
     WeatherCityShenzhen, WeatherCityHangzhou, WeatherCityChengdu, WeatherCityWuhan, WeatherCityNanjing,
+    WeatherCityTianjin, WeatherCityChongqing, WeatherCityXian, WeatherCityChangsha,
+    WeatherCityZhengzhou, WeatherCityHefei, WeatherCityFuyang,
     WeatherStyle1, WeatherStyle2, WeatherStyle3, WeatherStyle4,
     OrganizerEnable, OrganizerDisable, OrganizerLiquidGlass, OrganizerFrostedGlass, OrganizerReset,
     OrganizerIconScaleFirst,

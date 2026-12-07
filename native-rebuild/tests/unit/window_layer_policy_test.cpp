@@ -460,8 +460,14 @@ void DesktopRestoreScenario(){
     for(HWND window:{widget,dock}){
         ShowWindow(window,SW_MINIMIZE);
         Check(IsIconic(window)&&WantsDesktop(window),"Show Desktop minimization preserves resident visibility intent");
+        next.fullscreen.push_back({0,0,800,600});
         SendMessageW(window,RestackMessage(),0,0);
-        Check(IsIconic(window),"application foreground does not restore a minimized desktop surface");
+        Check(IsIconic(window),"a fullscreen foreground keeps a minimized desktop surface down");
+        next.fullscreen.clear();
+        SendMessageW(window,RestackMessage(),0,0);
+        Check(!IsIconic(window)&&IsWindowVisible(window),
+              "application foreground restores a minimized desktop surface outside fullscreen");
+        ShowWindow(window,SW_MINIMIZE);
     }
     atDesktop=true;desktop_level::foregroundDesktop=host;
     SetWindowPos(host,HWND_TOP,0,0,0,0,flags);

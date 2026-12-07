@@ -8,6 +8,9 @@ namespace lume::platform::windows {
 namespace {
 constexpr wchar_t ShellViewClass[] = L"SHELLDLL_DefView";
 constexpr wchar_t ListViewClass[] = L"SysListView32";
+// Written on the Explorer list while this build hides it. Wins over a plain
+// "is it visible" probe: a user who hid the icons themselves has no mark.
+constexpr wchar_t OwnerMark[] = L"Lume.DesktopIcons.Hidden.v1";
 
 bool IsClass(HWND hwnd, const wchar_t* expected) {
     wchar_t actual[64]{};
@@ -138,12 +141,33 @@ DesktopVisibilityResult SetDesktopIconsVisible(const DesktopIconsTarget& target,
     const auto start = GetTickCount64();
     for (;;) {
         if (!ValidDesktopIconsTarget(target)) return DesktopVisibilityResult::Unavailable;
-        if ((IsWindowVisible(target.list) != FALSE) == visible) return DesktopVisibilityResult::Applied;
+        if ((IsWindowVisible(target.list) != FALSE) == visible) {
+            // Mark only once Explorer really hid the list, so a refused request
+            // never leaves a mark behind.
+            if (visible) RemovePropW(target.list, OwnerMark);
+            else if (!GetPropW(target.list, OwnerMark)) SetPropW(target.list, OwnerMark, reinterpret_cast<HANDLE>(1));
+            return DesktopVisibilityResult::Applied;
+        }
         if (Cancelled(cancelled)) return DesktopVisibilityResult::Cancelled;
         if (GetTickCount64() - start >= 200) return DesktopVisibilityResult::Failed;
         if (cancelled) WaitForSingleObject(cancelled, 5);
         else Sleep(5);
     }
+}
+
+bool HiddenByLume(HWND list) {
+    return list && GetPropW(list, OwnerMark) != nullptr;
+}
+
+int RepairOrphans() {
+    int repaired = 0;
+    for (const auto& target : FindDesktopIconsTargets()) {
+        if (!HiddenByLume(target.list)) continue;
+        // The mark is ours, so the previous run hid this list and never came
+        // back to restore it. Show it before this run records its baseline.
+        if (SetDesktopIconsVisible(target, true) == DesktopVisibilityResult::Applied) ++repaired;
+    }
+    return repaired;
 }
 
 }  // namespace lume::platform::windows

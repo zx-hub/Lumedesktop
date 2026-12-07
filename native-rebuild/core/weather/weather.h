@@ -22,7 +22,7 @@ struct City {
     const char* name;
     double latitude, longitude;
 };
-const std::array<City, 8>& Cities();
+const std::array<City, 15>& Cities();
 bool ValidCity(std::string_view);
 std::optional<Location> NamedLocation(std::string_view);
 bool ValidLocation(const Location&);

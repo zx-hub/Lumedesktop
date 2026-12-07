@@ -27,6 +27,7 @@ const text={
     dataFolder:'用户数据目录',dataFolderDescription:'账号、待办、音乐库和设置保存在这里；更改后会在下次启动时搬移并生效。',
     wallpaperFolder:'壁纸下载目录',wallpaperFolderDescription:'壁纸文件保存在这里；更改后从下次启动开始，只影响之后下载的壁纸。',
     changeFolder:'更改…',
+    quitLabel:'退出 Lume',quitDescription:'关闭动态壁纸、桌面组件与 Dock，并把系统任务栏和桌面图标恢复原样。与托盘菜单里的“退出 Lume”相同。',quitButton:'退出 Lume',
     autostartDescription:'登录 Windows 后自动启动 Lume。',version:'版本',checkUpdate:'检查更新',
     downloadUpdate:'下载并安装',installUpdate:'立即安装',loading:'正在读取设置...',saving:'正在保存...',
     checking:'正在检查更新...',current:'已是最新版本',available:'发现兼容的新版本',incompatible:'此更新与当前版本不兼容，不能直接安装。',
@@ -66,6 +67,7 @@ const text={
     dataFolder:'User data folder',dataFolderDescription:'Account, to-dos, music library and settings are stored here. A change is moved and applied at the next launch.',
     wallpaperFolder:'Wallpaper folder',wallpaperFolderDescription:'Wallpaper files are stored here. A change applies from the next launch and only to wallpapers downloaded afterwards.',
     changeFolder:'Change…',
+    quitLabel:'Quit Lume',quitDescription:'Closes the animated wallpaper, desktop widgets and the dock, and restores the Windows taskbar and desktop icons. Same as “Quit Lume” in the tray menu.',quitButton:'Quit Lume',
     autostartDescription:'Start Lume automatically when you sign in to Windows.',version:'Version',checkUpdate:'Check for updates',
     downloadUpdate:'Download and install',installUpdate:'Install now',loading:'Loading settings...',saving:'Saving...',
     checking:'Checking for updates...',current:'You are up to date',available:'A compatible update is available',
@@ -159,7 +161,10 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     <button type="button" class="application-settings__path-button" data-settings-action="chooseDataDirectory" data-settings-text="changeFolder"></button></div></div>
     <div class="application-settings__field"><div class="application-settings__label" data-settings-text="wallpaperFolder"></div>
     <div class="application-settings__path-row"><code class="application-settings__path" data-settings-path="wallpaper">—</code>
-    <button type="button" class="application-settings__path-button" data-settings-action="chooseWallpaperDirectory" data-settings-text="changeFolder"></button></div></div></div></div>
+    <button type="button" class="application-settings__path-button" data-settings-action="chooseWallpaperDirectory" data-settings-text="changeFolder"></button></div></div>
+    <div class="application-settings__field application-settings__quit"><div class="application-settings__label" data-settings-text="quitLabel"></div>
+    <p class="application-settings__description" data-settings-text="quitDescription"></p>
+    <button type="button" class="application-settings__path-button application-settings__quit-button" data-settings-action="quit" data-settings-text="quitButton"></button></div></div></div>
     <div class="application-settings__panel" data-settings-panel="user" hidden><div data-account-host></div></div>
     <div class="application-settings__panel application-settings__diagnostics" data-settings-panel="support" hidden>
     <div class="application-settings__diagnostics-intro"><div class="application-settings__label" data-settings-text="support"></div>
@@ -354,6 +359,14 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
   }
   function request(action,fields={}) {
     if(disposed) return false;
+    // Quitting never answers with a snapshot: send it straight through, the
+    // window goes away as the shell shuts down.
+    if(action==='quit') {
+      let quit=false;
+      try {quit=bridge?.applicationSettings?.('quit',{})===true;} catch { /* 宿主不可用时什么都不做。 */ }
+      if(!quit) {localError='unavailable';sync();}
+      return quit;
+    }
     const snapshot=action==='snapshot';
     // 选择目录由用户直接取消或确认，不进入“保存中”，否则取消后界面会卡在保存态。
     const picking=action==='chooseWallpaperDirectory';

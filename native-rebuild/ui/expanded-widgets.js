@@ -93,7 +93,7 @@ function arrangeWidgets(grid,ids,settle){
   }
 }
 export function expandedWidgetPicker(state,available=expandedWidgets.map((_,id)=>id)){
-  const ids=decodeExpandedLayout(state.dynamicIsland.expandedLayout??1)||[0];
+  const ids=decodeExpandedLayout(state.dynamicIsland.expandedLayout??1)||[1];
   const chip=id=>{
     const item=expandedWidgets[id],selected=ids.includes(id);
     return `<div class="island-expanded-chip ${selected?'is-enabled':''}" data-island-expanded-chip="${id}" draggable="false" ${selected&&!busy(state)&&available.length>1?'data-island-reorderable':''}>
@@ -112,7 +112,7 @@ export function expandedWidgetPicker(state,available=expandedWidgets.map((_,id)=
 }
 export function syncExpandedWidgetPicker(root,state){
   const picker=root.querySelector('[data-island-expanded-picker]');if(!picker)return;
-  const ids=decodeExpandedLayout(state.dynamicIsland.expandedLayout??1)||[0],disabled=busy(state);
+  const ids=decodeExpandedLayout(state.dynamicIsland.expandedLayout??1)||[1],disabled=busy(state);
   const focused=picker.contains(document.activeElement)?document.activeElement:null;
   const grid=picker.querySelector('[data-expanded-widgets]');
   const nodes=new Map([...picker.querySelectorAll(chipSelector)].map(node=>[widgetId(node),node]));
@@ -141,7 +141,7 @@ export function syncExpandedWidgetPicker(root,state){
 export function mountExpandedWidgetPicker(root,{getState,onChange}){
   const document=root.ownerDocument,view=document.defaultView;
   let drag=null,swallowClick=false;
-  const current=()=>decodeExpandedLayout(getState().dynamicIsland.expandedLayout??1)||[0];
+  const current=()=>decodeExpandedLayout(getState().dynamicIsland.expandedLayout??1)||[1];
   const commit=ids=>{const code=encodeExpandedLayout(ids);if(!busy(getState())&&code!==null&&code!==getState().dynamicIsland.expandedLayout)onChange(code);};
   const move=(id,direction)=>{const ids=current(),index=ids.indexOf(id),next=index+direction;
     if(index<0||next<0||next>=ids.length)return;

@@ -31,7 +31,8 @@ void DefaultsAndEnums() {
     p.theme = Theme::Todo;
     Expect(p.Active() == &p.profiles[3] && ValidPreferences(p), "todo theme has an independent profile");
     p.theme = Theme::Spacious;
-    p.appearances[3].material = static_cast<Material>(3);
+    // Material::None is a real choice ("无材质"), so the first unknown value is one past it.
+    p.appearances[3].material = static_cast<Material>(static_cast<int>(Material::None) + 1);
     Expect(!ValidPreferences(p), "unknown material rejected");
     Expect(ParseMaterial("liquid-glass") == Material::LiquidGlass &&
         ParseMaterial("frosted-glass") == Material::FrostedGlass && !ParseMaterial("glass"), "material parsing strict");

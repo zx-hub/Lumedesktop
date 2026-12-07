@@ -140,16 +140,17 @@ test('桌面开关由原生确认，失败和忙态不伪造成功',()=>{
   assert.equal(controls.receive({...desktop(),path:'private'}),false);
   controls.dispose();assert.equal(controls.load(),false);
 });
-test('音乐组件卡片和搜索结果复用桌面控制器的开关及忙态',()=>{
+test('音乐卡片已从组件目录和搜索移除，独立卡片仍复用桌面控制器的开关及忙态',()=>{
   const widget=widgets.find(item=>item.id==='music');
+  const listed={...initialState(),query:'音乐',musicDesktop:{enabled:false,pending:false}};
+  for(const html of [catalog(listed,true),search(listed)])
+    assert.doesNotMatch(html,/data-action="music-toggle"/,'音乐不应再出现在组件目录或搜索结果');
   for(const enabled of [false,true])for(const pending of [false,true]) {
-    const state={...initialState(),query:widget.title,musicDesktop:{enabled,pending}};
-    for(const html of [card(widget,state,true),catalog(state,true),search(state)]) {
-      const button=html.match(/<button\b[^>]*data-action="music-toggle"[^>]*>/)?.[0];
-      assert.ok(button,'音乐卡片应使用可操作的开关');
-      assert.ok(button.includes(`aria-checked="${enabled}"`));
-      assert.ok(button.includes(`class="switch${enabled?' checked':''}"`));
-      assert.equal(/\bdisabled\b/.test(button),pending);
-    }
+    const state={...initialState(),musicDesktop:{enabled,pending}};
+    const button=card(widget,state,true).match(/<button\b[^>]*data-action="music-toggle"[^>]*>/)?.[0];
+    assert.ok(button,'音乐卡片应使用可操作的开关');
+    assert.ok(button.includes(`aria-checked="${enabled}"`));
+    assert.ok(button.includes(`class="switch${enabled?' checked':''}"`));
+    assert.equal(/\bdisabled\b/.test(button),pending);
   }
 });

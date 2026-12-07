@@ -29,7 +29,8 @@ const materials = ["liquid-glass", "frosted-glass", "none"];
 const clockMaterials = ["none", ...materials];
 // The calendar also has an opaque "solid" panel.
 const calendarMaterials = [...materials, "solid"];
-const cities = ["auto","beijing","shanghai","guangzhou","shenzhen","hangzhou","chengdu","wuhan","nanjing"];
+const cities = ["auto","beijing","shanghai","guangzhou","shenzhen","hangzhou","chengdu","wuhan","nanjing",
+  "tianjin","chongqing","xian","changsha","zhengzhou","hefei","fuyang"];
 const taskbarErrors = ["","load","save","busy","unsupported","missing-payload","payload-integrity","conflict",
   "discover","read-appearance","apply-appearance","read-auto-hide","apply-auto-hide","core-start",
   "core-exited","core-stop","cancelled","recovery","watch","system-effects-disabled","runtime","read-visibility","apply-visibility","framework-install","core-access-denied",

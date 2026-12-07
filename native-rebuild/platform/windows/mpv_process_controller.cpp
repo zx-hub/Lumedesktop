@@ -6,6 +6,8 @@
 #include "platform/windows/wallpaper/wallpaper_pipe.h"
 #include "vendor/nlohmann/json.hpp"
 #include <psapi.h>
+#include <tlhelp32.h>
+#include <mutex>
 
 #include <algorithm>
 #include <array>
@@ -116,6 +118,41 @@ std::wstring QuoteArgument(const std::wstring& value) {
     quoted.append(slashes * 2, L'\\');
     quoted += L'"';
     return quoted;
+}
+
+// A killed LumeShell can leave its player behind (the job object only helps
+// while our handles survive). Before this run spawns its own player, terminate
+// any mpv.exe that is the one shipped in this installation.
+void TerminateOrphanPlayers(const std::filesystem::path& program) {
+    static std::once_flag once;
+    std::call_once(once, [&program] {
+        auto target = program.lexically_normal().wstring();
+        std::transform(target.begin(), target.end(), target.begin(),
+                       [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
+        Handle snapshot(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+        if (!snapshot) return;
+        PROCESSENTRY32W entry{};
+        entry.dwSize = sizeof(entry);
+        for (BOOL more = Process32FirstW(snapshot.Get(), &entry); more;
+             more = Process32NextW(snapshot.Get(), &entry)) {
+            if (_wcsicmp(entry.szExeFile, L"mpv.exe") != 0) continue;
+            if (entry.th32ProcessID == GetCurrentProcessId()) continue;
+            Handle process(OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+                                       FALSE, entry.th32ProcessID));
+            if (!process) continue;
+            std::wstring image(32768, L'\0');
+            DWORD size = static_cast<DWORD>(image.size());
+            if (!QueryFullProcessImageNameW(process.Get(), 0, image.data(), &size)) continue;
+            image.resize(size);
+            std::transform(image.begin(), image.end(), image.begin(),
+                           [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
+            if (image != target) continue;
+            TerminateProcess(process.Get(), 0);
+            WaitForSingleObject(process.Get(), 500);
+            diag::Log("wallpaper", "terminated orphan player pid=" +
+                       std::to_string(entry.th32ProcessID));
+        }
+    });
 }
 
 void PumpHostMessages(HWND host) {
@@ -1001,6 +1038,7 @@ struct MpvProcessController::Impl {
     bool Launch(Player& player, const MpvDisplay& display, const std::string& media,
                 bool localVideo, const std::filesystem::path& program) {
         const auto startedAt=GetTickCount64();
+        TerminateOrphanPlayers(program);
         if (!CheckCancellation()) return false;
         if (verificationParent && !OwnedWindow(verificationParent))
             return Fail("MPV_VERIFICATION_PARENT_NOT_OWNED");

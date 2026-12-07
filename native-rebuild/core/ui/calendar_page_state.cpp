@@ -55,8 +55,12 @@ std::wstring CalendarPageState(const calendar::CalendarController& controller,
     }
     const bool saved=result==CalendarPageResult::Applied && !*error;
     // Every string comes from a fixed enum or validated hexadecimal formatter.
+    // An out-of-range theme index has no name; report the default theme instead of
+    // emitting an empty string, the same way colours fall back above.
+    const auto theme = [&]{const auto name=calendar::ThemeName(p.theme);
+        return name.empty()?std::wstring(L"spacious"):std::wstring(name.begin(),name.end());}();
     return std::wstring(L"{\"version\":1,\"type\":\"calendar-settings\",\"calendar\":{\"enabled\":") + boolean(p.enabled) +
-        L",\"theme\":\"" + [&]{const auto name=calendar::ThemeName(p.theme);return std::wstring(name.begin(),name.end());}() +
+        L",\"theme\":\"" + theme +
         L"\",\"material\":\"" + (p.MaterialChoice()==calendar::Material::None?L"none":p.MaterialChoice()==calendar::Material::FrostedGlass?L"frosted-glass":p.MaterialChoice()==calendar::Material::Solid?L"solid":L"liquid-glass") +
         L"\",\"textColor\":\"" + rgba(p.TextColor(),{0xffffff,255}) + L"\",\"highlightColor\":\"" + rgba(p.HighlightColor(),{0x0a84ff,255}) +
         L"\",\"panelColor\":\"" + rgba(p.PanelColor(),{0x2c2c2e,255}) +

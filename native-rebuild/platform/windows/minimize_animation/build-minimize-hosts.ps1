@@ -24,8 +24,13 @@ foreach ($bits in $bitsList) {
     $machine = if ($bits -eq '32') { 'x86' } else { 'x64' }
     $testing = if ($IncludeVerification) { 'ON' } else { 'OFF' }
     $targets = if ($IncludeVerification) { 'LumeMinimizeHost lume-minimize-animation-runtime-test' } else { 'LumeMinimizeHost' }
-    $command = '""{0}" {1} >nul && set "VSLANG=1033" && cmake -S "{2}" -B "{3}" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING={4} && cmake --build "{3}" --target {5} --parallel 2"' -f $vcvars,$machine,$source,$build,$testing,$targets
-    & $env:COMSPEC /d /s /c $command *> $buildLog
+    # Run the batch through a wrapper .cmd file: passing a hand-quoted command
+    # string to `cmd /c` is re-quoted differently by Windows PowerShell 5.1 and
+    # PowerShell 7, which broke this build when pwsh was the host.
+    $command = 'call "{0}" {1} >nul && set "VSLANG=1033" && cmake -S "{2}" -B "{3}" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING={4} && cmake --build "{3}" --target {5} --parallel 2' -f $vcvars,$machine,$source,$build,$testing,$targets
+    $wrapper = Join-Path $output "minimize-host-build-$bits.cmd"
+    Set-Content -LiteralPath $wrapper -Value @("@echo off", $command) -Encoding ascii
+    & $env:COMSPEC /d /c $wrapper *> $buildLog
     if ($LASTEXITCODE -ne 0) {
         Get-Content -LiteralPath $buildLog -Tail 50
         throw "Minimize animation $bits-bit build failed. Full log: $buildLog"

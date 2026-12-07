@@ -127,7 +127,51 @@ inline bool Above(HWND window, HWND other) {
         if (below == other) return true;
     return false;
 }
+// Show Desktop raises Explorer's desktop windows above everything else, and
+// the wallpaper WorkerW lands above our widgets even though the widgets are
+// still "above the host". The highest visible shell surface is therefore the
+// real floor of our band while the desktop is in front.
+inline HWND TopDesktopSurface() {
+    for (HWND window = GetTopWindow(nullptr); window; window = GetWindow(window, GW_HWNDNEXT))
+        if (IsWindowVisible(window) && window_layer::ShellDesktop(window)) return window;
+    return nullptr;
+}
 inline thread_local HWND foregroundDesktop = nullptr;
+// True while Explorer's own desktop surface is the frontmost ordinary window:
+// Show Desktop raises it (and raises it again after its animation and on every
+// desktop click), so nothing in the normal band can stay above it. Topmost
+// windows (taskbar, island) and Lume's own desktop layer are skipped; the first
+// remaining window decides, which makes this stable across the animation and
+// free of the foreground-timing races that a one-shot restack has.
+inline bool ShellOnTop() {
+    for (HWND window = GetTopWindow(nullptr); window; window = GetWindow(window, GW_HWNDNEXT)) {
+        if (!IsWindowVisible(window) || IsIconic(window)) continue;
+        if (InDesktopLayer(window) || NotificationSink(window)) continue;
+        if (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) continue;
+        return window_layer::ShellDesktop(window);
+    }
+    return false;
+}
+// A desktop widget left below Explorer's desktop surface while no application
+// is in front: Show Desktop raised it after our last placement and no event
+// reached this process. Waiting for the next foreground change left the widgets
+// invisible, so the watcher keeps a cheap guard that notices this state.
+inline bool WidgetsBuried() {
+    HWND surface = nullptr;
+    for (HWND window = GetTopWindow(nullptr); window; window = GetWindow(window, GW_HWNDNEXT)) {
+        if (!IsWindowVisible(window) || IsIconic(window) || NotificationSink(window)) continue;
+        if (InDesktopLayer(window)) continue;
+        if (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) continue;
+        if (!window_layer::ShellDesktop(window)) return false;  // an application is in front
+        surface = window;
+        break;
+    }
+    if (!surface) return false;
+    for (HWND window = GetWindow(surface, GW_HWNDNEXT); window; window = GetWindow(window, GW_HWNDNEXT))
+        if (IsWindowVisible(window) && IsDesktopWidget(window) &&
+            !(GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST)) return true;
+    return false;
+}
 inline bool IsDesktopForegroundWindow(HWND window, HWND host) {
     if (!window || !host) return false;
     if (window == host || GetAncestor(window, GA_ROOT) == host) return true;
@@ -326,6 +370,18 @@ public:
         if (!Valid(host)) Reset();
         return window_;
     }
+    // AboveHost() reuses an anchor that is merely still above the host, but
+    // Show Desktop raises Explorer between the two. Leaving and re-entering the
+    // topmost band always lands at the top of the normal band, i.e. above the
+    // raised desktop, so force that trip before a widget is inserted after it.
+    HWND Raise(HWND host) {
+        const HWND anchor = AboveHost(host);
+        if (!anchor) return nullptr;
+        constexpr UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+        SetWindowPos(anchor, HWND_TOPMOST, 0, 0, 0, 0, flags);
+        SetWindowPos(anchor, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+        return anchor;
+    }
 private:
     bool Owned() const {
         return window_ && IsWindow(window_) && GetWindowThreadProcessId(window_, nullptr) == GetCurrentThreadId();
@@ -365,20 +421,45 @@ inline bool RequestPlacement(HWND window, HWND anchor, UINT flags, HWND host) {
     // some application and leave it above the ones below that.
     if (host && host != anchor && SetWindowPos(window, host, 0, 0, 0, 0, flags)) return true;
     // Failure cannot grant permission to rise above a protected/system anchor.
+    // While the desktop is shown (Win+D) both inserts can be refused; hiding
+    // then is what left widgets missing after Show Desktop, and nothing brings
+    // them back on its own. Keep them where they are instead and let the next
+    // successful placement repair the band.
+    if (host && DesktopForeground(host))
+        return SetWindowPos(window, HWND_BOTTOM, 0, 0, 0, 0, flags & ~SWP_SHOWWINDOW) != FALSE;
     SetWindowPos(window, HWND_BOTTOM, 0, 0, 0, 0, (flags & ~SWP_SHOWWINDOW) | SWP_HIDEWINDOW);
     return false;
 }
 inline void Place(HWND window, bool show, bool raise) {
     PlacementScope scope(window);
     if(show&&window_layer::Suppressed(window))window_layer::WantVisible(window);
-    if (window_layer::Suppressed(window)) return;
     // Calendar/weather own even-hidden topmost tooltip windows. Windows must
     // not reorder that owner group as a side effect of moving a glass/widget.
     const UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER |
                        (show ? SWP_SHOWWINDOW : 0);
+    if (window_layer::Suppressed(window)) {
+        // A widget parked in the topmost band for Show Desktop must still step
+        // aside for a fullscreen or exclusive application.
+        if (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST)
+            SetWindowPos(window, HWND_BOTTOM, 0, 0, 0, 0, flags & ~SWP_SHOWWINDOW);
+        return;
+    }
     const HWND host = Host();
-    if (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST)
-        SetWindowPos(window, HWND_BOTTOM, 0, 0, 0, 0, flags & ~SWP_SHOWWINDOW);
+    // Show desktop placement. While Explorer's desktop surface is the frontmost
+    // ordinary window, nothing in the normal band can stay above it — that is
+    // why a one-shot restack after Win+D kept losing to the next raise. Park the
+    // widgets in the topmost band for exactly as long as that is true; an
+    // application coming forward flips the test and demotes them again.
+    const bool topmost = (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+    if (ShellOnTop()) {
+        // Keep the show flag: a widget started while the bare desktop is in
+        // front must become visible here, not just be lifted.
+        if (!topmost) SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, flags);
+        else if (show && !IsWindowVisible(window)) SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, flags);
+        KeepOwnedGlassBelow(window);
+        return;
+    }
+    if (topmost) SetWindowPos(window, HWND_BOTTOM, 0, 0, 0, 0, flags & ~SWP_SHOWWINDOW);
     HWND ceiling = ApplicationCeiling(host);
     if(selectedWidget && selectedWidget!=window && IsWindowVisible(selectedWidget) &&
        BandOf(selectedWidget)==BandOf(window) && (!ceiling || !Above(selectedWidget,ceiling)))ceiling=selectedWidget;
@@ -514,6 +595,10 @@ public:
         window_layer::desktopForeground=[] { return DesktopForeground(Host()); };
         window_layer::Start(protectFullscreen);
         SetTimer(window_, PolicyTimer, 250, nullptr);
+        // Show Desktop can raise Explorer without any event reaching this
+        // process. The guard reposts only while a widget is actually buried,
+        // so it costs one z-order scan per tick and nothing else.
+        SetTimer(window_, GuardTimer, 300, nullptr);
         Hook();
         // A clicked widget is lifted above other windows. Once the user moves on
         // to anything else, it returns to the desktop layer; otherwise closing or
@@ -534,11 +619,11 @@ public:
         if (hook_) { UnhookWinEvent(hook_); hook_ = nullptr; }
         if (foregroundHook_) { UnhookWinEvent(foregroundHook_); foregroundHook_ = nullptr; }
         if (locationHook_) { UnhookWinEvent(locationHook_); locationHook_ = nullptr; }
-        if (window_) { DestroyWindow(window_); window_ = nullptr; }
+        if (window_) { KillTimer(window_, GuardTimer); DestroyWindow(window_); window_ = nullptr; }
         if (current_ == this) current_ = nullptr;
     }
 private:
-    static constexpr UINT_PTR SweepTimer = 1, SettleTimer = 2, DesktopTimer = 3, PolicyTimer = 4;
+    static constexpr UINT_PTR SweepTimer = 1, SettleTimer = 2, DesktopTimer = 3, PolicyTimer = 4, GuardTimer = 5;
     static constexpr UINT PolicyMessage = WM_APP + 0x7d1;
     static void CALLBACK Location(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG, DWORD, DWORD) {
         if (current_ && !current_->policyPending_ && object == OBJID_WINDOW && window == GetForegroundWindow())
@@ -597,6 +682,15 @@ public:
             }
             return;
         }
+        // Show Desktop can hide the icon view, so Host() is briefly missing and
+        // the desktop no longer counts as an interaction foreground. Keep the
+        // repair loop running on the shell surface itself; otherwise the widgets
+        // Explorer raised over stay buried until some unrelated restack.
+        if (current_ && window_layer::ShellDesktop(window)) {
+            RequestAll(true);
+            SetTimer(current_->window_, DesktopTimer, DesktopMs, nullptr);
+            return;
+        }
         if (current_) KillTimer(current_->window_, DesktopTimer);
         if (wasDesktop) RequestAll();
         if (!selectedWidget || !window) return;
@@ -630,9 +724,18 @@ private:
             self->Hook(); self->Sweep(); return 0;
         }
         if (message == WM_TIMER && w == DesktopTimer) {
-            // Stop if the foreground left the desktop without an event reaching us.
-            if (IsDesktopInteractionForeground(GetForegroundWindow(), Host())) RequestAll();
+            // Stop if the foreground left the desktop without an event reaching
+            // us. A shell surface counts even when the icon view is missing, and
+            // a momentary empty foreground during Show Desktop must not stop the
+            // repair loop while Explorer is still raising its windows.
+            const HWND foreground = GetForegroundWindow();
+            if (!foreground || IsDesktopInteractionForeground(foreground, Host()) || window_layer::ShellDesktop(foreground))
+                RequestAll();
             else { foregroundDesktop = nullptr; KillTimer(window, DesktopTimer); RequestAll(); }
+            return 0;
+        }
+        if (message == WM_TIMER && w == GuardTimer) {
+            if (WidgetsBuried()) RequestAll();
             return 0;
         }
         if (message == WM_TIMER && w == SettleTimer) {

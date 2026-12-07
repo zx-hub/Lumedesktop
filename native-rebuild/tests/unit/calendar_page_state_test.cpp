@@ -53,7 +53,8 @@ void State() {
     Expect(islandController.Handle({calendar::ActionType::Material,static_cast<int>(calendar::Material::LiquidGlass)}),"island accepts glass");
     Contains(ui::CalendarPageState(islandController),L"\"material\":\"liquid-glass\"");
     Expect(islandController.Handle({calendar::ActionType::SelectTheme,static_cast<int>(calendar::Theme::Spacious)}),"switch to spacious");
-    Contains(ui::CalendarPageState(islandController),L"\"material\":\"solid\"");
+    // Spacious owns its own appearance (liquid glass); the island material is not carried over.
+    Contains(ui::CalendarPageState(islandController),L"\"material\":\"liquid-glass\"");
     Contains(ui::CalendarPageState(controller,calendar::LoadStatus::Failed),L"\"error\":\"load\"");
     Expect(controller.Handle({calendar::ActionType::Enable,1}),"enable succeeds");
     const auto applied=ui::CalendarPageState(controller,calendar::LoadStatus::Loaded,ui::CalendarPageResult::Applied);

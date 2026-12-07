@@ -405,6 +405,10 @@ struct DesktopIconsRuntime::Impl {
     }
     bool Start(const Preferences& initial, DesktopIconsCallbacks nextCallbacks, bool persistEnable) {
         if (!Stop()) return false;
+        // A previous session may have been killed while it hid Explorer's icons,
+        // leaving the desktop permanently empty. Repair that before this run
+        // records the "original" visibility it will restore later.
+        RepairOrphans();
         if (!initial.enabled || !desktop_icons::Valid(initial) || !nextCallbacks.save || !discover) return false;
         preferences = initial; callbacks = std::move(nextCallbacks);
         error = rescanError = DesktopIconsError::None;

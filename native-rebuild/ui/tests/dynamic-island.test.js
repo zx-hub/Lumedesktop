@@ -93,7 +93,7 @@ test('island shows expanded widgets and style choices without a live or compact 
     assert.doesNotMatch(settings,/dynamicIsland-focus|25-minute|专注/);
     assert.doesNotMatch(settings,/dynamicIsland-(?:customIcons|overview|leftStyle|rightStyle|card)|data-island-card|多组件工作台/);
     assert.doesNotMatch(islandPage(state,'details'),/workspace|customiz|自选左右|组件排序/i);
-    assert.match(islandPage(state,'details'),/音乐|music/i);
+    assert.doesNotMatch(islandPage(state,'details'),/音乐|music/i,'music is not shipped in this build');
   }
   setLanguage('zh-CN');
   assert.equal(reduce(state,{type:'navigate',view:'dynamicIsland'}).view,'dynamicIsland');
@@ -125,10 +125,10 @@ test('island shows expanded widgets and style choices without a live or compact 
   assert.equal(missing,before,'system choices remain visible without sampler readings');
   assert.match(home,/data-island-expanded-panel>/);
   assert.match(home,/data-island-expanded-picker/);
-  // The five released widgets share the picker; focus remains hidden.
+  // The remaining released widgets share the picker; focus and music stay hidden.
   assert.match(home,/data-island-expanded-toggle="6"/);
-  assert.equal((home.match(/data-island-expanded-toggle="\d+"/g)||[]).length,6);
-  assert.match(home,/data-island-expanded-toggle="0"/);
+  assert.equal((home.match(/data-island-expanded-toggle="\d+"/g)||[]).length,5);
+  assert.doesNotMatch(home,/data-island-expanded-toggle="0"/,'music is not shipped in this build');
   assert.match(home,/data-island-expanded-toggle="1"/);
   assert.match(home,/data-island-expanded-toggle="4"/);
   assert.match(home,/data-island-expanded-toggle="5"/);

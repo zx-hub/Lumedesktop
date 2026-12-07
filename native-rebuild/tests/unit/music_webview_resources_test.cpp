@@ -306,6 +306,16 @@ bool Run(const fs::path& root) {
 }
 
 int main() {
+    {
+        // The shipped UI tree has no music visualizer runtime (music is not part
+        // of this build), so the Lumiere CSP phase has nothing to exercise.
+        wchar_t executable[32768]{};
+        GetModuleFileNameW(nullptr, executable, 32768);
+        if (!fs::exists(fs::path(executable).parent_path() / L"ui" / L"music-visualizers" / L"lumiere.js")) {
+            std::cout << "SKIP: music visualizer runtime is not staged in this build\n";
+            return 0;
+        }
+    }
     fs::path root;
     bool passed = false;
     try {

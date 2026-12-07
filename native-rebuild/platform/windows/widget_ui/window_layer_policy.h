@@ -173,8 +173,17 @@ inline void WantHidden(HWND window) {
 inline void RestoreDesktop(HWND window) {
     const auto found = windows.find(window);
     if (found == windows.end() || !ResidentDesktop(found->second) || !found->second.wanted ||
-        found->second.suppressed || Suppressed(window) || !desktopForeground || !desktopForeground() ||
-        (!IsIconic(window) && IsWindowVisible(window))) return;
+        found->second.suppressed || Suppressed(window) || (!IsIconic(window) && IsWindowVisible(window))) return;
+    // Show Desktop (Win+D) minimizes the widgets, and Windows does not restore
+    // them when the user returns to an application; only the desktop foreground
+    // case used to restore them, so they stayed minimized for good. Restore as
+    // soon as nothing fullscreen is protecting the screen, reading the current
+    // foreground state because the restack message carries none.
+    const bool desktopInFront = desktopForeground && desktopForeground();
+    if (!desktopInFront) {
+        if (enabled) context = ReadContext();
+        if (context.exclusive || !context.fullscreen.empty()) return;
+    }
     // Restore without activation. The module's restack handler immediately
     // places it inside its desktop band, under the same application ceiling.
     // No topmost transition is needed to undo Show Desktop minimization.

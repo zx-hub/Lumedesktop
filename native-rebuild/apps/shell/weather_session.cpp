@@ -173,12 +173,9 @@ struct WeatherSession::Impl {
     }
     void Refresh(){
         if(stopped||applying||(!window.Handle()&&!sharedConsumer))return;
-        // The old city selector is no longer exposed. An explicit refresh is
-        // also the escape from a saved fixed city, without resetting appearance.
-        if(prefs.city!="auto"){
-            auto next=prefs;next.city="auto";
-            if(!Apply(std::move(next))){if(notify)notify(State(),true);return;}
-        }
+        // Refresh keeps the city the user picked; switching back to automatic
+        // location is the city selector's own "auto" choice, not a side effect
+        // of asking for newer data.
         // Also permits recovery if backend construction failed asynchronously.
         if(!worker.Running()&&!worker.Start(runtimeCity))return;
         worker.Refresh();reading=worker.Latest();tooltip.Update(reading);window.Paint();
@@ -211,6 +208,13 @@ struct WeatherSession::Impl {
             case PageCommand::WeatherCityChengdu:next.city="chengdu";break;
             case PageCommand::WeatherCityWuhan:next.city="wuhan";break;
             case PageCommand::WeatherCityNanjing:next.city="nanjing";break;
+            case PageCommand::WeatherCityTianjin:next.city="tianjin";break;
+            case PageCommand::WeatherCityChongqing:next.city="chongqing";break;
+            case PageCommand::WeatherCityXian:next.city="xian";break;
+            case PageCommand::WeatherCityChangsha:next.city="changsha";break;
+            case PageCommand::WeatherCityZhengzhou:next.city="zhengzhou";break;
+            case PageCommand::WeatherCityHefei:next.city="hefei";break;
+            case PageCommand::WeatherCityFuyang:next.city="fuyang";break;
             case PageCommand::WeatherStyle1:next.style=1;break;
             case PageCommand::WeatherStyle2:next.style=2;break;
             case PageCommand::WeatherStyle3:next.style=3;break;

@@ -11,7 +11,8 @@ import {islandStyles,syncIslandStyles} from './island-styles.js';
 // Focus remains hidden; music, the calendar, to-dos, clock, performance and countdown
 // are offered. The host keeps any saved layout and projects
 // it the same way, so a hidden-only layout falls back to music.
-const availableExpandedWidgets=[0,1,4,5,3,6];
+// Music (index 0) is not shipped in this build, so the island no longer offers it.
+const availableExpandedWidgets=[1,4,5,3,6];
 const releasedLayout=code=>{
   const ids=decodeExpandedLayout(code??1);if(!ids)return 1;
   const shown=ids.filter(id=>availableExpandedWidgets.includes(id));
@@ -222,11 +223,11 @@ export function islandPage(state,tab='settings') {
       ${settingsReset('dynamicIsland-reset',disabled,{currentStyle:true})}
     </div>`;
   const details=
-    `<div class="settings-details"><h3>${t('功能说明','About the island')}</h3><p>${t('胶囊固定在顶部中央，点击展开或收起；展开后鼠标离开几秒会自动收起。','The capsule stays centered at the top and expands or collapses when clicked; it collapses a few seconds after the pointer leaves.')}</p><p>${t('展开后点击其他任意位置即收起；右键胶囊可切换材质。','When expanded, clicking anywhere else collapses it; right-click the capsule to change the material.')}</p><p>${t('播放音乐时显示封面、歌曲、歌手、进度和节奏频谱，并提供切歌与播放控制。','When music is playing, it shows the cover, track, artist, progress and beat spectrum with playback controls.')}</p></div>`;
+    `<div class="settings-details"><h3>${t('功能说明','About the island')}</h3><p>${t('胶囊固定在顶部中央，点击展开或收起；展开后鼠标离开几秒会自动收起。','The capsule stays centered at the top and expands or collapses when clicked; it collapses a few seconds after the pointer leaves.')}</p><p>${t('展开后点击其他任意位置即收起；右键胶囊可切换材质。','When expanded, clicking anywhere else collapses it; right-click the capsule to change the material.')}</p></div>`;
   const labels={home:t('首页','Home'),music:t('音乐','Music'),todo:t('待办','To-do'),'quick-launch':t('快捷启动','Quick launch'),clock:t('时钟','Clock'),notifications:t('通知','Notifications'),settings:t('设置','Settings'),details:t('详情','Details')};
   const body=tab==='home'?islandHome(state):tab==='settings'?preferences:tab==='details'?details:tab==='todo'?todoBoardMarkup('island'):tab==='notifications'?islandNotificationsPage(state):tab==='tools'?islandToolsPage(state):
     `<div class="island-editor"><h2>${labels[tab]||labels.home}</h2><p class="island-editor__empty">${t('此模块的灵动岛参数将在后续接入。','Island options for this module will be added later.')}</p></div>`;
-  return settingsFrame({title:t('灵动岛','Dynamic Island'),description:t('音乐播放信息与控制','Music playback information and controls'),
+  return settingsFrame({title:t('灵动岛','Dynamic Island'),description:t('常驻桌面顶部的胶囊，展开显示组件与通知','Capsule pinned to the top of the desktop; expands to widgets and notifications'),
     tab,body,status:islandStatus(state),error:state.dynamicIslandStatus==='error',scope:'dynamicIsland',backLabel:t('返回桌面美化','Back to desktop styles'),variant:'island',pageTitle:tab==='settings'?t('设置','Settings'):undefined});
 }
 export function syncIslandControls(root,state) {

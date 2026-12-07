@@ -22,4 +22,10 @@ desktop_icons::Observation ObserveDesktopIcons(const DesktopIconsTarget&);
 DesktopHit HitDesktopIcons(const DesktopIconsTarget&, POINT screenPoint);
 DesktopVisibilityResult SetDesktopIconsVisible(const DesktopIconsTarget&, bool visible,
                                               HANDLE cancelled = nullptr);
+// Marks an Explorer desktop-icon list this build hid, so a hard-killed session
+// can be repaired on the next launch instead of staying hidden forever.
+bool HiddenByLume(HWND list);
+// Shows every list still marked hidden and clears the mark. Returns how many
+// were repaired; call it once at startup, before the current policy runs.
+int RepairOrphans();
 }

@@ -34,8 +34,7 @@ export function mountTitlebar(host, bridge, unavailable=()=>{}, callbacks={}) {
     <div class="lume-titlebar__account-menu" data-lume-account-menu role="menu" hidden><div class="lume-titlebar__account-name" data-lume-account-name></div>
     <button type="button" class="lume-titlebar__account-command" role="menuitem" data-account-menu-action="settings" tabindex="-1"></button>
     <button type="button" class="lume-titlebar__account-command" role="menuitem" data-account-menu-action="logout" tabindex="-1"></button></div></div>
-    <button type="button" class="lume-titlebar__button lume-titlebar__launcher" data-titlebar-settings>${icon(GEAR_ICON_PATH)}</button>
-    <button type="button" class="lume-titlebar__button lume-titlebar__launcher" data-titlebar-music>${icon(MUSIC_ICON_PATH)}</button>${[
+    <button type="button" class="lume-titlebar__button lume-titlebar__launcher" data-titlebar-settings>${icon(GEAR_ICON_PATH)}</button>${[
     ["minimize", "最小化", "\uE921"],
     ["maximize", "全屏", "\uE922"],
     ["close", "关闭", "\uE8BB"],
@@ -104,9 +103,12 @@ export function mountTitlebar(host, bridge, unavailable=()=>{}, callbacks={}) {
       ['[data-window="minimize"]','minimize'],['[data-window="maximize"]',fullscreen?'restore':'maximize'],['[data-window="close"]','close']]) {
       $(selector).title=t[key];$(selector).setAttribute('aria-label',t[key]);
     }
-    const launcher=$('[data-titlebar-music]'),launcherLabel=surface==='music'?t.wallpaper:t.music;
-    launcher.innerHTML=icon(surface==='music'?WALLPAPER_ICON_PATH:MUSIC_ICON_PATH);
-    launcher.title=launcherLabel;launcher.setAttribute('aria-label',launcherLabel);
+    const launcher=$('[data-titlebar-music]');
+    if(launcher){
+      const launcherLabel=surface==='music'?t.wallpaper:t.music;
+      launcher.innerHTML=icon(surface==='music'?WALLPAPER_ICON_PATH:MUSIC_ICON_PATH);
+      launcher.title=launcherLabel;launcher.setAttribute('aria-label',launcherLabel);
+    }
     $('[data-window="maximize"] span').textContent=fullscreen?'\uE923':'\uE922';
     if(!p)closeMenu(menu.contains(doc.activeElement));
     visible();

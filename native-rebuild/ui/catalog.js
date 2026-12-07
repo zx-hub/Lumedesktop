@@ -73,6 +73,7 @@ export const widgets = [
     id: "music",
     title: "音乐",
     description: "在桌面显示 Lume 音乐的歌曲和进度，并控制播放、暂停与切歌。",
+    hidden: true, // Music runtime is not shipped in this build; keep preferences, omit the entry.
   },
   {
     id: "spectrum",

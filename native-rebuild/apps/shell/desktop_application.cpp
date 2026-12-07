@@ -598,6 +598,11 @@ struct DesktopApplication::State {
                 if(*diagnosticsAction==diagnostics::Action::Clear)diagnosticOperations.Clear();
                 PostDiagnosticsState();
             } else if(const auto command=ui::ParseApplicationSettingsPageJson(message)) {
+                if(command->action==ui::ApplicationSettingsAction::Quit) {
+                    // Same graceful path as the tray menu; the page only exposes it.
+                    Exit();
+                    return;
+                }
                 if(command->action==ui::ApplicationSettingsAction::PreviewInterfaceScale) {
                     window.SetInterfaceScale(command->scalePercent);
                     return;

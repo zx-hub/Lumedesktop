@@ -5,8 +5,14 @@ import {t} from './localization.js';
 
 export const weatherStyles=()=>[['1',t('样式一','Style 1')],['2',t('样式二','Style 2')],['3',t('样式三','Style 3')],['4',t('样式四','Style 4')]];
 const materials=()=>[['liquid-glass',t('液态玻璃','Liquid glass')],['frosted-glass',t('磨砂玻璃','Frosted glass')],['none',t('无材质','No material')]];
-export const weatherCities=[['auto','自动定位'],['beijing','北京'],['shanghai','上海'],['guangzhou','广州'],
-  ['shenzhen','深圳'],['hangzhou','杭州'],['chengdu','成都'],['wuhan','武汉'],['nanjing','南京']];
+// Mirrors core/weather/weather.cpp Cities(); the third column is the English label.
+export const weatherCities=[['auto','自动定位','Automatic location'],
+  ['beijing','北京','Beijing'],['shanghai','上海','Shanghai'],['guangzhou','广州','Guangzhou'],
+  ['shenzhen','深圳','Shenzhen'],['hangzhou','杭州','Hangzhou'],['chengdu','成都','Chengdu'],
+  ['wuhan','武汉','Wuhan'],['nanjing','南京','Nanjing'],['tianjin','天津','Tianjin'],
+  ['chongqing','重庆','Chongqing'],['xian','西安',"Xi'an"],['changsha','长沙','Changsha'],
+  ['zhengzhou','郑州','Zhengzhou'],['hefei','合肥','Hefei'],['fuyang','阜阳','Fuyang']];
+const cityChoices=()=>weatherCities.map(([id,zh,en])=>[id,t(zh,en)]);
 const locationFailed=state=>state.weather.enabled&&state.weather.city==='auto'&&state.weatherData.error==='location';
 const locationButton=(action,label,hidden=false,disabled=false)=>
   `<button type="button" class="settings-reset-button clock-position-button" data-action="${action}" ${hidden?'hidden':''} ${disabled?'disabled':''}>${h(label)}</button>`;
@@ -43,6 +49,7 @@ export function weatherPage(state,tab='settings') {
   const failed=locationFailed(state);
   const body=tab==='settings'?
     `<div class="setting-row" data-weather-location-recovery ${failed?'':'hidden'}><label>${t('自动定位','Automatic location')}</label><div class="clock-position">${locationButton('weather-location-settings',t('打开定位设置','Open location settings'),state.weatherData.systemLocation!=='off')}${locationButton('weather-location-retry',t('重试定位','Retry location'),false,disabled||state.weatherData.loading)}</div></div>`+
+    `<div class="setting-row"><label for="weather-city">${t('城市','City')}</label>${settingsSelect('weather-city',t('城市','City'),p.city||'auto',cityChoices(),disabled)}</div>`+
     `<div class="setting-row"><label for="weather-style">${t('样式','Style')}</label>${settingsSelect('weather-style',t('样式','Style'),p.style||'1',weatherStyles(),disabled)}</div>`+
     `<div class="setting-row"><label for="weather-material">${t('材质设置','Material')}</label>${settingsSelect('weather-material',t('材质设置','Material'),p.material,materials(),disabled)}</div>`+
     glassSettingsSection('weather')+
@@ -57,6 +64,7 @@ export function syncWeatherControls(root,state) {
     button.classList.toggle('checked',state.weather.enabled);
     button.setAttribute('aria-checked',String(state.weather.enabled));button.disabled=disabled;
   });
+  syncSettingsSelect(root,'weather-city',state.weather.city||'auto',cityChoices(),disabled);
   syncSettingsSelect(root,'weather-style',state.weather.style||'1',weatherStyles(),disabled);
   syncSettingsSelect(root,'weather-material',state.weather.material,materials(),disabled);
   const recovery=root.querySelector('[data-weather-location-recovery]');

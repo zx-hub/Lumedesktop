@@ -31,7 +31,7 @@ export function validApplicationSettingsCommand(action, fields) {
   if (["balancedMode", "autostart"].includes(action))
     return exact(fields, ["value"]) && typeof fields.value === "boolean";
   return ["snapshot", "checkUpdate", "downloadUpdate", "installUpdate",
-    "chooseWallpaperDirectory", "chooseDataDirectory", "chooseGame"].includes(action) && exact(fields, []);
+    "chooseWallpaperDirectory", "chooseDataDirectory", "chooseGame", "quit"].includes(action) && exact(fields, []);
 }
 
 function validAvatar(value) {

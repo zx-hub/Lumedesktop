@@ -42,12 +42,16 @@ bool SourceUrl(const Snapshot& value) {
     });
 }
 }
-const std::array<City, 8>& Cities() {
-    static const std::array<City, 8> cities{{
+const std::array<City, 15>& Cities() {
+    static const std::array<City, 15> cities{{
         {"beijing", u8"北京", 39.9042, 116.4074}, {"shanghai", u8"上海", 31.2304, 121.4737},
         {"guangzhou", u8"广州", 23.1291, 113.2644}, {"shenzhen", u8"深圳", 22.5431, 114.0579},
         {"hangzhou", u8"杭州", 30.2741, 120.1551}, {"chengdu", u8"成都", 30.5728, 104.0668},
-        {"wuhan", u8"武汉", 30.5928, 114.3055}, {"nanjing", u8"南京", 32.0603, 118.7969}
+        {"wuhan", u8"武汉", 30.5928, 114.3055}, {"nanjing", u8"南京", 32.0603, 118.7969},
+        {"tianjin", u8"天津", 39.0842, 117.2009}, {"chongqing", u8"重庆", 29.5630, 106.5516},
+        {"xian", u8"西安", 34.3416, 108.9398}, {"changsha", u8"长沙", 28.2282, 112.9388},
+        {"zhengzhou", u8"郑州", 34.7466, 113.6254}, {"hefei", u8"合肥", 31.8206, 117.2272},
+        {"fuyang", u8"阜阳", 32.8901, 115.8145}
     }};
     return cities;
 }
