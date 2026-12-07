@@ -616,12 +616,38 @@ void ImmediateRestackScenario(){
     desktop_level::foregroundDesktop=nullptr;desktop_level::desktopPlacementAnchor.Reset();
     DestroyWindow(widget);DestroyWindow(view);DestroyWindow(host);
 }
+void TopmostOwnerMenuScenario(){
+    using namespace window_layer;
+    constexpr UINT flags=SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER;
+    HWND host=Make(L"LumePolicyParkedDesktop",{0,0,900,600});
+    HWND widget=Make(L"LumeNativeDesktopParkedWidget",{30,30,430,220});
+    Check(Register(widget,Kind::Desktop),"register the parked widget");
+    // Show Desktop parks the widget above everything so the raised wallpaper
+    // cannot cover it; the menu it opens has to follow into the same band.
+    SetWindowPos(widget,HWND_TOPMOST,0,0,0,0,flags);
+    Check((GetWindowLongPtrW(widget,GWL_EXSTYLE)&WS_EX_TOPMOST)!=0,"a parked widget is topmost");
+    HWND menu=Make(L"LumePolicyParkedMenu",{300,60,560,420},WS_EX_TOOLWINDOW|WS_EX_TOPMOST,widget);
+    Check(Register(menu,Kind::Popup,widget),"register the parked menu");
+    ShowWindow(menu,SW_SHOWNOACTIVATE);
+    Check((GetWindowLongPtrW(menu,GWL_EXSTYLE)&WS_EX_TOPMOST)!=0,
+          "a menu of a parked widget stays in the topmost band instead of dropping behind it");
+    Check(desktop_level::Above(menu,widget),"the menu sits above the widget that owns it");
+    Check(PopupInFront(),"an open owned menu counts as the popup in front");
+    // A second widget placed while the menu is open must never be parked over it.
+    HWND other=Make(L"LumeNativeDesktopMenuNeighbour",{600,60,880,220});
+    Check(Register(other,Kind::Desktop),"register the neighbour widget");
+    desktop_level::Place(other,true);Pump();
+    Check(!(GetWindowLongPtrW(other,GWL_EXSTYLE)&WS_EX_TOPMOST),
+          "no widget is parked over an open menu");
+    ShowWindow(menu,SW_HIDE);
+    for(HWND window:{other,menu,widget,host})DestroyWindow(window);
+}
 }
 int main(){
     wchar_t name[80]{};swprintf_s(name,L"LumeLayerPolicy-%lu",GetCurrentProcessId());
     HDESK desktop=CreateDesktopW(name,nullptr,nullptr,0,GENERIC_ALL,nullptr);
     if(!desktop)return 2;
-    std::thread test([&]{if(!SetThreadDesktop(desktop)){++failures;return;}BalancedGames();FullscreenProtectionDisabled();PopupContentOcclusion();DesktopPeekScenario();BlockedMaterialRestackScenario();ShellTransitionScenario();MaximizedWorkAreaTransitionScenario();FullscreenInputReleaseScenario();Scenario();DesktopRestoreScenario();DesktopMenuScenario();ImmediateRestackScenario();});test.join();CloseDesktop(desktop);
+    std::thread test([&]{if(!SetThreadDesktop(desktop)){++failures;return;}BalancedGames();FullscreenProtectionDisabled();PopupContentOcclusion();DesktopPeekScenario();BlockedMaterialRestackScenario();ShellTransitionScenario();MaximizedWorkAreaTransitionScenario();FullscreenInputReleaseScenario();Scenario();DesktopRestoreScenario();DesktopMenuScenario();ImmediateRestackScenario();TopmostOwnerMenuScenario();});test.join();CloseDesktop(desktop);
     if(!failures)std::puts("PASS isolated display policy: fullscreen, multimonitor, families, late callbacks and application ceilings");
     return failures?1:0;
 }

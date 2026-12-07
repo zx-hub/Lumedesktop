@@ -451,7 +451,9 @@ inline void Place(HWND window, bool show, bool raise) {
     // widgets in the topmost band for exactly as long as that is true; an
     // application coming forward flips the test and demotes them again.
     const bool topmost = (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
-    if (ShellOnTop()) {
+    // An open menu/editor of ours owns the front of the screen: keep the widgets
+    // under it instead of parking them over their own popup.
+    if (ShellOnTop() && !window_layer::PopupInFront()) {
         // Keep the show flag: a widget started while the bare desktop is in
         // front must become visible here, not just be lifted.
         if (!topmost) SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, flags);

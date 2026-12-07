@@ -194,6 +194,19 @@ inline bool DesktopFamily(HWND window) {
     return role==static_cast<ULONG_PTR>(Kind::Desktop)+1 || role==static_cast<ULONG_PTR>(Kind::Popup)+1 ||
         role==static_cast<ULONG_PTR>(Kind::Island)+1;
 }
+// A Lume menu or editor of our own is in front. The shell desktop is then still
+// the first ordinary window, but the widgets must not be parked above their own
+// transient popup while it is open.
+inline bool PopupInFront() {
+    for (HWND window = GetTopWindow(nullptr); window; window = GetWindow(window, GW_HWNDNEXT)) {
+        if (!IsWindowVisible(window) || IsIconic(window)) continue;
+        const auto role=reinterpret_cast<ULONG_PTR>(GetPropW(window,lume::window_ids::LayerRoleProp));
+        if (role==static_cast<ULONG_PTR>(Kind::Popup)+1 || role==static_cast<ULONG_PTR>(Kind::Editor)+1)
+            return true;
+        if (!(GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST)) return false;
+    }
+    return false;
+}
 inline bool Blocked(HWND window, const Entry& entry, const Context& state, const RECT* proposed = nullptr) {
     if (!enabled || entry.kind == Kind::ExplicitTool || entry.fullscreenBypass) return false;
     if (entry.owner && (!IsWindow(entry.owner) || Suppressed(entry.owner))) return true;
@@ -386,8 +399,14 @@ inline bool Register(HWND window, Kind kind, HWND owner = nullptr, bool aboveApp
     // popups retain normal preview behavior; the manager is never registered
     // as a desktop surface. Fullscreen suppression still hides these HWNDs.
     if (kind == Kind::Desktop || kind == Kind::Island) desktop_peek::SetExcluded(window, true);
-    if (kind != Kind::ExplicitTool && !Overlay(inserted.first->second) && (GetWindowLongPtrW(window,GWL_EXSTYLE)&WS_EX_TOPMOST))
-        SetWindowPos(window,HWND_BOTTOM,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER);
+    if (kind != Kind::ExplicitTool && !Overlay(inserted.first->second) && (GetWindowLongPtrW(window,GWL_EXSTYLE)&WS_EX_TOPMOST)) {
+        // A menu of a widget parked in the topmost band for Show Desktop has to
+        // stay in that band, directly above its owner; dropping it to the bottom
+        // of the normal band left the widget painting over its own menu.
+        const bool topmostOwner = owner && (GetWindowLongPtrW(owner, GWL_EXSTYLE) & WS_EX_TOPMOST);
+        SetWindowPos(window, topmostOwner ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0,
+                     SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER);
+    }
     if (enabled) { context = ReadContext(); Apply(window); }
     return true;
 }
