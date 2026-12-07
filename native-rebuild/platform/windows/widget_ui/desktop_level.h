@@ -137,6 +137,10 @@ inline HWND TopDesktopSurface() {
     return nullptr;
 }
 inline thread_local HWND foregroundDesktop = nullptr;
+// The isolated-desktop tests have no Explorer, so this seam lets them drive the
+// Show Desktop state that ShellOnTop() would otherwise derive from the z-order.
+// Production leaves it at -1 and always reads the real window order.
+namespace detail { inline thread_local int shellOnTopOverride = -1; }
 // True while Explorer's own desktop surface is the frontmost ordinary window:
 // Show Desktop raises it (and raises it again after its animation and on every
 // desktop click), so nothing in the normal band can stay above it. Topmost
@@ -144,6 +148,7 @@ inline thread_local HWND foregroundDesktop = nullptr;
 // remaining window decides, which makes this stable across the animation and
 // free of the foreground-timing races that a one-shot restack has.
 inline bool ShellOnTop() {
+    if (detail::shellOnTopOverride >= 0) return detail::shellOnTopOverride != 0;
     for (HWND window = GetTopWindow(nullptr); window; window = GetWindow(window, GW_HWNDNEXT)) {
         if (!IsWindowVisible(window) || IsIconic(window)) continue;
         if (InDesktopLayer(window) || NotificationSink(window)) continue;
@@ -453,13 +458,21 @@ inline void Place(HWND window, bool show, bool raise) {
     const bool topmost = (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
     // An open menu/editor of ours owns the front of the screen: keep the widgets
     // under it instead of parking them over their own popup.
-    if (ShellOnTop() && !window_layer::PopupInFront()) {
-        // Keep the show flag: a widget started while the bare desktop is in
-        // front must become visible here, not just be lifted.
-        if (!topmost) SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, flags);
-        else if (show && !IsWindowVisible(window)) SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, flags);
-        KeepOwnedGlassBelow(window);
-        return;
+    if (ShellOnTop()) {
+        if (window_layer::PopupInFront()) {
+            // One of our menus or editors is in front. A parked widget must stay
+            // parked: demoting it here drops it behind the raised wallpaper (the
+            // widget disappears until the next restack) and re-parking it would
+            // paint it over its own popup. Leave the band untouched.
+            if (topmost) { KeepOwnedGlassBelow(window); return; }
+        } else {
+            // Keep the show flag: a widget started while the bare desktop is in
+            // front must become visible here, not just be lifted.
+            if (!topmost) SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, flags);
+            else if (show && !IsWindowVisible(window)) SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, flags);
+            KeepOwnedGlassBelow(window);
+            return;
+        }
     }
     if (topmost) SetWindowPos(window, HWND_BOTTOM, 0, 0, 0, 0, flags & ~SWP_SHOWWINDOW);
     HWND ceiling = ApplicationCeiling(host);

@@ -621,10 +621,12 @@ void TopmostOwnerMenuScenario(){
     constexpr UINT flags=SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER;
     HWND host=Make(L"LumePolicyParkedDesktop",{0,0,900,600});
     HWND widget=Make(L"LumeNativeDesktopParkedWidget",{30,30,430,220});
-    Check(Register(widget,Kind::Desktop),"register the parked widget");
-    // Show Desktop parks the widget above everything so the raised wallpaper
-    // cannot cover it; the menu it opens has to follow into the same band.
+    HWND dock=Make(L"LumeNativeDesktopParkedDock",{200,500,880,590});
+    Check(Register(widget,Kind::Desktop)&&Register(dock,Kind::Desktop),"register the parked widget and dock");
+    // Show Desktop parks desktop surfaces above everything so the raised
+    // wallpaper cannot cover them; the menu they open has to follow into the band.
     SetWindowPos(widget,HWND_TOPMOST,0,0,0,0,flags);
+    SetWindowPos(dock,HWND_TOPMOST,0,0,0,0,flags);
     Check((GetWindowLongPtrW(widget,GWL_EXSTYLE)&WS_EX_TOPMOST)!=0,"a parked widget is topmost");
     HWND menu=Make(L"LumePolicyParkedMenu",{300,60,560,420},WS_EX_TOOLWINDOW|WS_EX_TOPMOST,widget);
     Check(Register(menu,Kind::Popup,widget),"register the parked menu");
@@ -633,14 +635,35 @@ void TopmostOwnerMenuScenario(){
           "a menu of a parked widget stays in the topmost band instead of dropping behind it");
     Check(desktop_level::Above(menu,widget),"the menu sits above the widget that owns it");
     Check(PopupInFront(),"an open owned menu counts as the popup in front");
-    // A second widget placed while the menu is open must never be parked over it.
+
+    // Regression: a restack while the menu is open used to demote the parked
+    // surfaces to the bottom of the normal band, i.e. behind the raised
+    // wallpaper, so every widget and the dock vanished until the next restack.
+    desktop_level::detail::shellOnTopOverride=1;
+    desktop_level::Place(widget,true);Pump();
+    desktop_level::Place(dock,true);Pump();
+    Check((GetWindowLongPtrW(widget,GWL_EXSTYLE)&WS_EX_TOPMOST)!=0&&IsWindowVisible(widget),
+          "an open menu never demotes the widget it belongs to");
+    Check((GetWindowLongPtrW(dock,GWL_EXSTYLE)&WS_EX_TOPMOST)!=0&&IsWindowVisible(dock),
+          "an open menu never demotes the other parked desktop surfaces");
+    Check(desktop_level::Above(menu,widget),"the widget stays under its own menu");
+
+    // Nothing parked over an open menu.
     HWND other=Make(L"LumeNativeDesktopMenuNeighbour",{600,60,880,220});
     Check(Register(other,Kind::Desktop),"register the neighbour widget");
     desktop_level::Place(other,true);Pump();
     Check(!(GetWindowLongPtrW(other,GWL_EXSTYLE)&WS_EX_TOPMOST),
           "no widget is parked over an open menu");
+
+    // Once the menu is gone the parking still works, so the fix did not just
+    // disable the Show Desktop behaviour.
     ShowWindow(menu,SW_HIDE);
-    for(HWND window:{other,menu,widget,host})DestroyWindow(window);
+    Check(!PopupInFront(),"hiding the menu clears the popup state");
+    desktop_level::Place(other,true);Pump();
+    Check((GetWindowLongPtrW(other,GWL_EXSTYLE)&WS_EX_TOPMOST)!=0,
+          "parking resumes once the menu is gone");
+    desktop_level::detail::shellOnTopOverride=-1;
+    for(HWND window:{other,menu,dock,widget,host})DestroyWindow(window);
 }
 }
 int main(){
