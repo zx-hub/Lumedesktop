@@ -862,6 +862,22 @@ int main(int argc,char** argv){
         Expect(first.Configure(p)&&first.Start(),"first native window starts");
         p.x=460;
         Expect(second.Configure(p)&&second.Start(),"second native window starts");
+        const int closeDpi=static_cast<int>(GetDpiForWindow(first.Handle()));
+        const int nearX=MulDiv(first.Bounds().width-16,closeDpi,96);
+        const int nearY=MulDiv(12,closeDpi,96);
+        // The hover glyph is the quickest way to remove a widget, so locking it
+        // out has to cover the drawn glyph and its hitbox alike.
+        SendMessageW(first.Handle(),WM_MOUSEMOVE,0,MAKELPARAM(nearX,nearY));
+        SendMessageW(first.Handle(),WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(nearX,nearY));
+        SendMessageW(first.Handle(),WM_LBUTTONUP,0,MAKELPARAM(nearX,nearY));
+        Expect(actions==1,"an unlocked widget closes from its hover glyph");
+        auto lockedGlyph=first.Bounds();lockedGlyph.locked=true;Expect(first.Configure(lockedGlyph),"lock the widget");
+        SendMessageW(first.Handle(),WM_MOUSEMOVE,0,MAKELPARAM(nearX,nearY));
+        SendMessageW(first.Handle(),WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(nearX,nearY));
+        SendMessageW(first.Handle(),WM_LBUTTONUP,0,MAKELPARAM(nearX,nearY));
+        Expect(actions==1,"a locked widget hides its close glyph and the hitbox behind it");
+        actions=0;
+        auto unlockedGlyph=first.Bounds();unlockedGlyph.locked=false;Expect(first.Configure(unlockedGlyph),"unlock the widget");
         const auto beforeMaterialReady=paints;
         SendMessageW(second.Handle(),LumeMaterialStatusChangedMessage,0,0);
         Expect(paints==beforeMaterialReady+1,"material readiness refreshes the layered foreground");

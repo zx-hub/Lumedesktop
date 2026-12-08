@@ -160,7 +160,11 @@ struct NativeWidgetWindow::State {
         return std::clamp(widget_corner::Resolve(ports.glassScope,std::max(22.f,std::min(width*.064705882353f,height*.061111111111f))),
             0.f,std::min(width,height)/2);
     }
-    bool CloseAt(float x,float y)const{return ports.showCloseButton&&x>=Width()-26&&x<Width()-6&&y>=4&&y<24;}
+    // Locking pins the widget: the hover close glyph would still be an easy way
+    // to remove a widget the user just anchored, so it disappears with the rest
+    // of the drag affordances.
+    bool ShowsClose()const{return ports.showCloseButton&&!prefs.locked;}
+    bool CloseAt(float x,float y)const{return ShowsClose()&&x>=Width()-26&&x<Width()-6&&y>=4&&y<24;}
     bool Paint(){
         if(!window||!canvas||stopping)return false;
         const auto w=Width(),h=Height();
@@ -184,7 +188,7 @@ struct NativeWidgetWindow::State {
         if(clipped)canvas->Offset(pane.x,pane.y);
         if(ports.draw)ports.draw(*canvas,w,h);
         if(clipped){canvas->Offset(0,0);canvas->PopClip();}
-        if(ports.showCloseButton&&(hover||pressed)){
+        if(ShowsClose()&&(hover||pressed)){
             const WidgetRect close{w-26,4,20,20};
             if(closeHover||pressed)canvas->Rounded(close,4,0xffffff,pressed?.15f:.12f);
             canvas->Line(w-20,10,w-12,18,0xffffff,.9f,1.2f);
