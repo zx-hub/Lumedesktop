@@ -196,17 +196,22 @@ inline bool DesktopFamily(HWND window) {
 }
 // A Lume menu or editor of our own is in front. The shell desktop is then still
 // the first ordinary window, but the widgets must not be parked above their own
-// transient popup while it is open.
-inline bool PopupInFront() {
+// transient popup while it is open: they park directly below it instead.
+inline HWND FrontPopup() {
     for (HWND window = GetTopWindow(nullptr); window; window = GetWindow(window, GW_HWNDNEXT)) {
         if (!IsWindowVisible(window) || IsIconic(window)) continue;
         const auto role=reinterpret_cast<ULONG_PTR>(GetPropW(window,lume::window_ids::LayerRoleProp));
         if (role==static_cast<ULONG_PTR>(Kind::Popup)+1 || role==static_cast<ULONG_PTR>(Kind::Editor)+1)
-            return true;
-        if (!(GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST)) return false;
+            return window;
+        if (!(GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
+            RECT bounds{};
+            if (!GetWindowRect(window, &bounds) || IsRectEmpty(&bounds)) continue;
+            return nullptr;
+        }
     }
-    return false;
+    return nullptr;
 }
+inline bool PopupInFront() { return FrontPopup() != nullptr; }
 inline bool Blocked(HWND window, const Entry& entry, const Context& state, const RECT* proposed = nullptr) {
     if (!enabled || entry.kind == Kind::ExplicitTool || entry.fullscreenBypass) return false;
     if (entry.owner && (!IsWindow(entry.owner) || Suppressed(entry.owner))) return true;
@@ -389,6 +394,17 @@ inline LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM w, LPARAM l,
 inline bool Register(HWND window, Kind kind, HWND owner = nullptr, bool aboveApplications = false, bool hideFullscreen = true) {
     if (!window || GetWindowThreadProcessId(window, nullptr) != GetCurrentThreadId()) return false;
     if (windows.count(window)) return true;
+    // A menu of a widget already parked in the topmost band belongs in that same
+    // band while it is open. This must happen before the layer procedure exists
+    // for the window: that procedure rewrites every later HWND_TOPMOST request
+    // to NOTOPMOST, which is how an open menu ended up below the widget it
+    // belonged to. A menu of an unparked owner keeps the ordinary rule below.
+    const bool topmostOwner = owner && (GetWindowLongPtrW(owner, GWL_EXSTYLE) & WS_EX_TOPMOST);
+    if ((kind == Kind::Popup || kind == Kind::Editor) && topmostOwner &&
+        (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
+        SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
     if (!SetWindowSubclass(window, Procedure, 0x4c5952, 0)) return false;
     const auto inserted=windows.emplace(window, Entry{kind,owner,IsWindowVisible(window)!=FALSE,false,false,
         kind==Kind::Island&&aboveApplications,hideFullscreen});
@@ -399,12 +415,13 @@ inline bool Register(HWND window, Kind kind, HWND owner = nullptr, bool aboveApp
     // popups retain normal preview behavior; the manager is never registered
     // as a desktop surface. Fullscreen suppression still hides these HWNDs.
     if (kind == Kind::Desktop || kind == Kind::Island) desktop_peek::SetExcluded(window, true);
-    if (kind != Kind::ExplicitTool && !Overlay(inserted.first->second) && (GetWindowLongPtrW(window,GWL_EXSTYLE)&WS_EX_TOPMOST)) {
-        // A menu of a widget parked in the topmost band for Show Desktop has to
-        // stay in that band, directly above its owner; dropping it to the bottom
-        // of the normal band left the widget painting over its own menu.
-        const bool topmostOwner = owner && (GetWindowLongPtrW(owner, GWL_EXSTYLE) & WS_EX_TOPMOST);
-        SetWindowPos(window, topmostOwner ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0,
+    if (kind != Kind::ExplicitTool && !Overlay(inserted.first->second) &&
+        (GetWindowLongPtrW(window,GWL_EXSTYLE)&WS_EX_TOPMOST) &&
+        !((kind == Kind::Popup || kind == Kind::Editor) && topmostOwner)) {
+        // Desktop surfaces, an island above applications, and a menu of an
+        // unparked owner start at the bottom of the band; the module's own
+        // placement code lifts them to the real floor.
+        SetWindowPos(window, HWND_BOTTOM, 0, 0, 0, 0,
                      SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER);
     }
     if (enabled) { context = ReadContext(); Apply(window); }

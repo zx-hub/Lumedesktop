@@ -648,17 +648,22 @@ void TopmostOwnerMenuScenario(){
           "an open menu never demotes the other parked desktop surfaces");
     Check(desktop_level::Above(menu,widget),"the widget stays under its own menu");
 
-    // Nothing parked over an open menu.
+    // A widget that is not parked yet (no foreground change since it started, so
+    // it still sits in the normal band) must be parked as well while the menu is
+    // open: leaving it there drops it and the dock behind the raised wallpaper,
+    // which is exactly how they disappeared on a right click.
     HWND other=Make(L"LumeNativeDesktopMenuNeighbour",{600,60,880,220});
     Check(Register(other,Kind::Desktop),"register the neighbour widget");
     desktop_level::Place(other,true);Pump();
-    Check(!(GetWindowLongPtrW(other,GWL_EXSTYLE)&WS_EX_TOPMOST),
-          "no widget is parked over an open menu");
+    Check((GetWindowLongPtrW(other,GWL_EXSTYLE)&WS_EX_TOPMOST)!=0&&IsWindowVisible(other),
+          "an unparked widget is parked when a menu opens instead of hiding behind the wallpaper");
+    Check(desktop_level::Above(menu,other),"the freshly parked widget still sits under the open menu");
+    Check(FrontPopup()==menu,"the open menu is the anchor other surfaces park below");
 
     // Once the menu is gone the parking still works, so the fix did not just
     // disable the Show Desktop behaviour.
     ShowWindow(menu,SW_HIDE);
-    Check(!PopupInFront(),"hiding the menu clears the popup state");
+    Check(!PopupInFront()&&!FrontPopup(),"hiding the menu clears the popup state");
     desktop_level::Place(other,true);Pump();
     Check((GetWindowLongPtrW(other,GWL_EXSTYLE)&WS_EX_TOPMOST)!=0,
           "parking resumes once the menu is gone");

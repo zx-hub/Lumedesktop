@@ -148,6 +148,22 @@ void DockDesktopLayer::Place() {
         window_layer::Apply(bar_);
         return;
     }
+    // Bare desktop (Show Desktop, or one of our own menus in front): park in the
+    // topmost band exactly like the widgets do. Restacking in the normal band
+    // here is what dropped the Dock behind the raised wallpaper the moment a
+    // right click moved the foreground.
+    if (desktop_level::ShellOnTop()) {
+        const HWND popup = window_layer::FrontPopup();
+        for (const HWND window : {bar_, icons_}) {
+            desktop_level::PlacementScope placement(window);
+            if (popup) SetWindowPos(window, popup, 0, 0, 0, 0, Flags | SWP_SHOWWINDOW);
+            else SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, Flags | SWP_SHOWWINDOW);
+        }
+        desktop_level::KeepOwnedGlassBelow(bar_);
+        covered_ = false;
+        KillTimer(icons_, FallbackTimer);
+        return;
+    }
     window_layer::RestoreDesktop(icons_);
     // The bar follows the icon root, including its minimized state. Its
     // application ceiling and visibility are restored as the same pair below.

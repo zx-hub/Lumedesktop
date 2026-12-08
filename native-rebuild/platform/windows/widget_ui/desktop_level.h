@@ -152,6 +152,20 @@ inline bool ShellOnTop() {
     for (HWND window = GetTopWindow(nullptr); window; window = GetWindow(window, GW_HWNDNEXT)) {
         if (!IsWindowVisible(window) || IsIconic(window)) continue;
         if (InDesktopLayer(window) || NotificationSink(window)) continue;
+        // Zero-sized helper windows of the shell and of applications (Explorer's
+        // DummyDWMListenerWindow, tooltips, IME sinks) are visible but cover
+        // nothing; taken for "an application came forward" they made this test
+        // permanently false, so Show Desktop never parked the widgets and the
+        // raised wallpaper covered them.
+        RECT bounds{};
+        if (!GetWindowRect(window, &bounds) || IsRectEmpty(&bounds)) continue;
+        // A menu or editor of ours is a transient surface of this very layer, not
+        // an application coming forward: it must not break "the desktop is in
+        // front", or every placement made while a menu is open stops parking and
+        // the widgets are covered by the raised wallpaper.
+        const auto role = reinterpret_cast<ULONG_PTR>(GetPropW(window, lume::window_ids::LayerRoleProp));
+        if (role == static_cast<ULONG_PTR>(window_layer::Kind::Popup) + 1 ||
+            role == static_cast<ULONG_PTR>(window_layer::Kind::Editor) + 1) continue;
         if (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) continue;
         return window_layer::ShellDesktop(window);
     }
@@ -167,6 +181,8 @@ inline bool WidgetsBuried() {
         if (!IsWindowVisible(window) || IsIconic(window) || NotificationSink(window)) continue;
         if (InDesktopLayer(window)) continue;
         if (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) continue;
+        RECT bounds{};
+        if (!GetWindowRect(window, &bounds) || IsRectEmpty(&bounds)) continue;
         if (!window_layer::ShellDesktop(window)) return false;  // an application is in front
         surface = window;
         break;
@@ -459,12 +475,15 @@ inline void Place(HWND window, bool show, bool raise) {
     // An open menu/editor of ours owns the front of the screen: keep the widgets
     // under it instead of parking them over their own popup.
     if (ShellOnTop()) {
-        if (window_layer::PopupInFront()) {
-            // One of our menus or editors is in front. A parked widget must stay
-            // parked: demoting it here drops it behind the raised wallpaper (the
-            // widget disappears until the next restack) and re-parking it would
-            // paint it over its own popup. Leave the band untouched.
-            if (topmost) { KeepOwnedGlassBelow(window); return; }
+        if (HWND popup = window_layer::FrontPopup()) {
+            // One of our menus or editors is in front. Park directly below it:
+            // the surface stays in the topmost band (otherwise the raised
+            // wallpaper covers a widget or the dock the moment a menu opens, and
+            // nothing lifts it back) but never paints over its own popup.
+            if (!topmost || !Above(popup, window))
+                SetWindowPos(window, popup, 0, 0, 0, 0, flags);
+            KeepOwnedGlassBelow(window);
+            return;
         } else {
             // Keep the show flag: a widget started while the bare desktop is in
             // front must become visible here, not just be lifted.
