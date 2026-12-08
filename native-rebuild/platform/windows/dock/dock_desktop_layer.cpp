@@ -129,6 +129,24 @@ void CALLBACK DockDesktopLayer::Event(HWINEVENTHOOK hook, DWORD event, HWND wind
 void DockDesktopLayer::Place() {
     if (!icons_ || !bar_) return;
     if (summoned_ && !summonFullscreenBypass_ && FullscreenProtected(bar_)) summoned_ = false;
+    // Summoning means "float over the application in front". Once Show Desktop
+    // puts the bare desktop in front there is nothing to float over, and a dock
+    // left in the topmost band (Summon also grants the fullscreen bypass, which
+    // exempts it from the layer policy) paints over its own widget menus the
+    // moment one opens. Drop the summon first, then park with the widgets.
+    if (desktop_level::ShellOnTop() && (summoned_ || summonFullscreenBypass_)) {
+        summoned_ = false;
+        if (summonFullscreenBypass_) {
+            if (bar_) window_layer::SetFullscreenBypass(bar_, false);
+            if (icons_) window_layer::SetFullscreenBypass(icons_, false);
+            summonFullscreenBypass_ = false;
+        }
+        // Summon() entered the real topmost band (the bypass exempted it from
+        // the layer policy), so clearing the flag alone leaves the windows up
+        // there, above the menus opened on the desktop.
+        Demote(bar_);
+        Demote(icons_);
+    }
     if (summoned_) {
         covered_ = false;
         KillTimer(icons_, FallbackTimer);
@@ -256,6 +274,13 @@ void DockDesktopLayer::Place() {
 }
 bool DockDesktopLayer::Summon(bool allowFullscreen) {
     if (!icons_ || !bar_) return false;
+    // On the bare desktop the Dock is already resident; a summon would only put
+    // it in the topmost band, where it covers its own menus.
+    if (desktop_level::ShellOnTop()) {
+        summoned_ = false;
+        Place();
+        return true;
+    }
     if (allowFullscreen) {
         if (!window_layer::SetFullscreenBypass(icons_, true)) return false;
         if (!window_layer::SetFullscreenBypass(bar_, true)) {
